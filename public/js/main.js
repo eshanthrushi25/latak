@@ -1,4 +1,4 @@
-import { World, DEFAULT_TUNE, GOAL, NAMES, THINGS, JUGAAD_TIME, pick } from './world.js';
+import { World, DEFAULT_TUNE, FIVE, GOAL, NAMES, THINGS, JUGAAD_TIME, pick } from './world.js';
 import { Painter } from './stage.js';
 import { FALLBACK, TRIPS } from './routes.js';
 import { plainRoute } from './plain.js';
@@ -59,8 +59,8 @@ function start() {
 
 let hudOld = '';
 function hud() {
-  const w = world, party = mode === 'party', secs = party ? Math.min(ROUND, Math.ceil(lobby.left)) : 0, t = minutes(), goal = rival ? rival.s : best().s, key = [w.score, w.mult, w.chappals, Math.round(w.bar * 4), w.stats.coins, t, Math.ceil(w.jug * 10), w.m, secs].join(); if (key === hudOld) return; hudOld = key;
-  $('score').textContent = big(w.score); $('mult').textContent = `x${w.mult * (w.jug > 0 ? 2 : 1)}`; $('mult').className = w.jug > 0 ? 'hot' : w.mult > 1 ? 'up' : '';
+  const w = world, party = mode === 'party', secs = party ? Math.min(ROUND, Math.ceil(lobby.left)) : 0, t = minutes(), goal = rival ? rival.s : best().s, key = [w.score, w.mult, w.chappals, Math.round(w.bar * 4), w.stats.coins, t, Math.ceil(w.jug * 10), w.m, secs, w.soaked].join(); if (key === hudOld) return; hudOld = key;
+  $('score').textContent = big(w.score); $('mult').textContent = `x${w.soaked ? 0 : w.mult * (w.jug > 0 ? 2 : 1)}`; $('mult').className = w.soaked ? 'wet' : w.jug > 0 ? 'hot' : w.mult > 1 ? 'up' : '';
   $('fill').style.transform = `scaleX(${w.jug > 0 ? w.jug / JUGAAD_TIME : Math.min(1, w.bar / w.need)})`; $('bar').className = w.jug > 0 ? 'hot' : ''; $('bartext').textContent = w.jug > 0 ? 'JUGAAD MODE' : 'smash to fill';
   $('place').textContent = w.stopAt().name; $('left').textContent = `${w.m} m, ${w.arrived ? 'going home' : t > 0 ? `${t} min left` : `${1 - t} min late`}`; $('left').className = t > 0 || w.arrived ? '' : 'late';
   [...$('lives').children].forEach((n, i) => { n.classList.toggle('gone', i >= w.chappals); }); $('cash').textContent = `₹${w.stats.coins}`;
@@ -69,17 +69,21 @@ function hud() {
 
 // ---- what happens during a run ----
 const say = (text, size = 24, color = '#fff', up = 70) => paint.pop(world.p.x, world.p.y - up, text, color, size);
+// How the last release went, said right there. One at a time, so quick releases never pile up.
+let verdict = null;
+const judge = (text, size) => { paint.pops = paint.pops.filter((q) => q !== verdict); verdict = null; if (text) { say(text, size, '#fff', 60); verdict = paint.pops.at(-1); } };
 const jot = (text) => { if (log.length < 40) log.push(`${world.m} m: ${text}`); };
 const shake = (n) => { paint.shake = Math.max(paint.shake, calm ? n * 0.2 : n); };
-let beaten = false, sprung = null, slid = 0;
+let beaten = false, sprung = null;
 function onEvent(type, a) {
   const { p, v } = world;
-  if (type === 'start') { beaten = false; sprung = null; slid = 0; $('brief').hidden = true; if (me.runs > 1) $('hint').hidden = true; snd.setDrums(true, 0); }
+  if (type === 'start') { beaten = false; sprung = null; $('brief').hidden = true; if (me.runs > 1) $('hint').hidden = true; snd.setDrums(true, 0); }
   if (type === 'grab') { snd.tone(320, 0.09, 0.16, 'square', 1.6); snd.buzz(8); if (a.t === 'horse' || a.t === 'heli') jot(`grabbed ${NAMES[a.t]}`); }
-  if (type === 'perfect') { say(a.n > 1 ? `PERFECT x${a.n}` : 'PERFECT', 24 + Math.min(16, a.n * 2), '#ffc814', 60); paint.burst(p.x, p.y, 10, '#ffc814', 260); snd.tone(520 + Math.min(a.n, 12) * 60, 0.16, 0.18, 'triangle', 1.7); heat(); }
-  if (type === 'plain') { if (a > 1) say('streak lost', 18); snd.tone(260, 0.1, 0.1); }
-  if (type === 'sweaty') { if (a) { note('YOUR HANDS SLIPPED', 'Too much tapping. Hold on, then let go on gold.', a * 1000); snd.tone(620, 0.4, 0.2, 'sawtooth', 0.3); snd.buzz([30, 30, 30]); jot('tapped so much that sweaty hands slipped'); } else { say('SWEATY HANDS!', 28, '#ff8a7a', 100); snd.tone(500, 0.2, 0.16, 'triangle', 0.6); } }
-  if (type === 'slippery' && world.clock - slid > 0.4) { slid = world.clock; say('SLIPPED!', 22, '#ff8a7a', 80); snd.tone(420, 0.1, 0.1, 'triangle', 0.5); }
+  if (type === 'perfect') { judge(); const left = FIVE - (a.n % FIVE); if (left === FIVE) { say(`${a.n} IN A ROW!`, 42, '#ffc814', 110); jot(`${a.n} perfect releases in a row blew up the street`); } else say(left === 1 ? `PERFECT x${a.n}, ONE MORE!` : a.n > 1 ? `PERFECT x${a.n}` : 'PERFECT', 24 + Math.min(16, a.n * 2), '#ffc814', left === 1 ? 110 : 60); paint.burst(p.x, p.y, 10, '#ffc814', 260); snd.tone(520 + Math.min(a.n, 12) * 60, 0.16, 0.18, 'triangle', 1.7); heat(); }
+  if (type === 'good') judge(a === 'early' ? 'A BIT EARLY' : 'A BIT LATE', 19);
+  if (type === 'plain') { const how = { early: 'TOO EARLY', late: 'TOO LATE' }[world.lastLet]; judge([how, a > 1 && 'STREAK LOST'].filter(Boolean).join(', '), 23); snd.tone(260, 0.1, 0.1); }
+  if (type === 'sweaty') { judge(); snd.tone(500, 0.2, 0.16, 'triangle', 0.6); if (a) { note('SWEATY HANDS, NO POINTS', 'Let go on gold to dry them.', 2200); snd.buzz([30, 30, 30]); jot('let go badly so often that sweaty hands stopped scoring'); } else say('SWEATY HANDS!', 28, '#ff8a7a', 100); }
+  if (type === 'dry') { say('HANDS DRY!', 26, '#79e08f', 100); snd.tone(520, 0.18, 0.14, 'triangle', 1.6); }
   if (type === 'ticket') { paint.pop(a.x, a.y - 60, '"TICKET?"', '#fff', 26); snd.tone(180, 0.3, 0.2, 'sawtooth'); jot(`held on too long and was thrown off ${NAMES[a.t]}`); }
   if (type === 'smash') smashed(a);
   if (type === 'blast') { paint.burst(a.x, -60, 34, ['#ffc814', '#ff7a1a', '#ff4f7b', '#fff'], 760); shake(20); freeze = 0.06; snd.tone(70, 0.5, 0.45, 'sawtooth'); snd.hiss(0.3, 0.4, 500); snd.buzz([20, 20, 40]); if (a.n > 2) { paint.pop(a.x, -240, `${a.n} AT ONCE!`, '#ffc814', 38); jot(`blew up ${a.n} things at once`); } }
@@ -259,7 +263,7 @@ export function tick(dt) {
     if (teach && world.gold) q *= 0.3; else if (screen === 'game' && world.danger && dip < 0.7) { dip += dt; q *= 0.45; } else if (!world.danger) dip = Math.max(0, dip - dt);
     acc += q; while (acc > 1 / 120) { if (!paint.set) world.step(1 / 120); acc -= 1 / 120; }
   }
-  if (screen === 'game' && me.runs < 2 && world.state === 'play') { $('hint').hidden = !teach; if (teach) { $('hintmain').textContent = world.gold ? 'LET GO!' : world.rope ? 'Wait for gold...' : world.slip > 0 ? 'Drying hands...' : 'HOLD!'; $('hintsub').textContent = ''; } }
+  if (screen === 'game' && me.runs < 2 && world.state === 'play') { $('hint').hidden = !teach; if (teach) { $('hintmain').textContent = world.gold ? 'LET GO!' : world.rope ? 'Wait for gold...' : 'HOLD!'; $('hintsub').textContent = ''; } }
   paint.tick(dt, world); if (screen === 'game') hud(); lobby.tick(dt); if (world.state === 'dead') { deadFor += dt; if (screen === 'game' && mode === 'party') { if (deadFor > 1.15 && lobby.playing) { lobby.again(); start(); } } else if (screen === 'game' && deadFor > 0.9) showResult(); }
 }
 function home() {

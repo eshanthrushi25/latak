@@ -20,13 +20,15 @@ Dials: energy 3 of 3, rhythm 2 of 3, motion 2 of 3.
 | Scalloped edge under panel headers | Wedding tent cloth, and the edge of every decorated truck |
 | Buttons have a lip and press down | They are physical things in a physical world. No outlines, no glow |
 | Your character watches the cursor and grumbles when poked | The menu feels alive before you press anything. On a phone they glance at your tap, then look ahead. Off with reduced motion |
+| Letting go badly again and again makes your hands sweat, and sweaty hands score nothing | Timing has to be what wins, but you can always grab the next ride. The drops show it coming, the first time is only a warning, and letting go on gold dries your hands |
+| Every release says how it went, right there | You learn from the last swing, not from the crash |
 | Your character stands in the street behind every menu | The shop shows clothes on you, the lobby shows who came, the results show who fell |
 
 ## Four loops
 
 | Loop | How long | What pulls you on |
 |---|---|---|
-| Swing | 2 seconds | Gold rope means let go now. Something to smash is always in the way. |
+| Swing | 2 seconds | Gold rope means let go now. Something to smash is always in the way. Five golds in a row blow up the street. |
 | Run | 30 to 90 seconds | A checker chases you, two chappals are two lives, smashing fills Jugaad Mode |
 | Between runs | 10 seconds | Front page with your crash photo, three dares, rank bar, coins |
 | Friends | 90 second rounds | Same city, same start, live ghosts and scores, best run wins, the AI roasts everyone |

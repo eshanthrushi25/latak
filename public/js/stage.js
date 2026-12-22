@@ -80,7 +80,10 @@ export class Painter {
 
   // ---- effects ----
   burst(x, y, n, c, s) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, b = Math.random() * 2 - 1, q = (0.3 + Math.random() * 0.7) * s; this.parts.push({ x, y, z: PLAY * U + b * 20, vx: Math.cos(a) * q, vy: Math.sin(a) * q - 60, vz: b * q * 0.5, l: 0.35 + Math.random() * 0.5, c: Array.isArray(c) ? c[i % c.length] : c, r: 0.25 + Math.random() * 0.45 }); } }
-  pop(x, y, t, c = '#fff', s = 24) { this.pops.push({ x, y, t, c, s, l: 1 }); }
+  // Sweat flies off the hands, more of it the wetter they are.
+  drip(dt, w) { this.owed = w.wet > 0 ? (this.owed || 0) + dt * (3 + w.wet * 27) : 0; while (this.owed >= 1) { this.owed--; const h = w.joints[w.rope || Math.random() < 0.5 ? 3 : 4], a = Math.random() * 6.28, q = 60 + Math.random() * 130; this.parts.push({ x: h.x, y: h.y, z: PLAY * U + 14, vx: w.v.x * 0.55 + Math.cos(a) * q, vy: w.v.y * 0.4 + Math.sin(a) * q - 90, vz: Math.random() * 60, l: 0.4 + Math.random() * 0.35, c: Math.random() < 0.3 ? '#d8f3ff' : '#2fa8ee', r: 0.2 + w.wet * 0.14 + Math.random() * 0.1 }); } }
+  // Shouts stack upwards when they would land on top of each other.
+  pop(x, y, t, c = '#fff', s = 24) { for (let i = 0; i < 4; i++) { const q = this.pops.find((o) => o.l > 0.3 && Math.abs(o.x - x) < 420 && Math.abs(o.y - (1 - o.l) * 46 - y) < (o.s + s) * 0.62); if (!q) break; y = q.y - (1 - q.l) * 46 - (q.s + s) * 0.66; } this.pops.push({ x, y, t, c, s, l: 1 }); }
   wreck(t, v) {
     if (this.bits.length > 200) return; const [n, k, cs, light] = { pigeon: [14, 'cloth', ['#c3cad6', '#9aa3b5', '#fff'], 0.35], laundry: [9, 'cloth', [C.pink, C.white, C.blue, C.orange, C.green], 1.7], kite: [7, 'cloth', [C.red, C.yellow], 0.7], flex: [14, 'cloth', ['#ff8c1a', '#fff', C.wood], 1.1], chai: [22, 'cup', ['#fff1d2', '#c98042', C.steel], 1], fruit: [26, 'ball', ['#ff8f1f', '#e4402f', '#6db04a'], 1.2], pots: [24, 'shard', [C.clay, '#a84f2e', '#cf7a4c'], 1.3], crackers: [26, 'shard', [C.yellow, C.pink, C.green, '#fff'], 0.8] }[t.t];
     for (let i = 0; i < n; i++) this.bits.push({ k, soft: k === 'cloth', c: cs[i % cs.length], s: light * (0.7 + Math.random() * 0.6), x: t.x + (Math.random() - 0.5) * t.w * 0.8, y: t.y + (Math.random() - 0.5) * t.h * 0.7, z: PLAY * U + (Math.random() - 0.5) * 50, vx: v.x * (0.35 + Math.random() * 0.7) + (Math.random() - 0.5) * 340, vy: -140 - Math.random() * 560, vz: (Math.random() - 0.35) * 420, a: Math.random() * 6, b: Math.random() * 6, va: (Math.random() - 0.5) * 16, vb: (Math.random() - 0.5) * 16, l: 1.4 + Math.random() * 1.3 });
@@ -92,7 +95,7 @@ export class Painter {
     this.dt = dt; this.t = (this.t || 0) + dt; if (this.set) return;
     this.shake *= Math.pow(0.87, dt * 60); const dead = w.state === 'dead', b = w.joints[0], fx = dead ? b.x : w.p.x + Math.min(130, w.v.x * 0.1); this.zoom += ((dead ? 0.62 : 1) - this.zoom) * Math.min(1, dt * 4); this.front = dead ? Math.min(1.9, (this.front || 0) + dt * 14) : 0;
     this.cam.x += (fx - this.VW * 0.3 - this.cam.x) * Math.min(1, dt * 9); const ty = Math.min(0, (dead ? b.y : w.p.y) + this.VH - this.floor - 150); this.cam.y += (ty - this.cam.y) * Math.min(1, dt * 7);
-    for (const q of this.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vy += 500 * dt; q.l -= dt; } this.parts = this.parts.filter((q) => q.l > 0); for (const q of this.pops) q.l -= dt * 1.1; this.pops = this.pops.filter((q) => q.l > 0);
+    this.drip(dt, w); for (const q of this.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vy += 500 * dt; q.l -= dt; } this.parts = this.parts.filter((q) => q.l > 0); for (const q of this.pops) q.l -= dt * 1.1; this.pops = this.pops.filter((q) => q.l > 0);
     for (const q of this.bits) { q.vy += (q.soft ? 330 : 1200) * dt; if (q.soft) { q.vx *= 0.975; q.vz *= 0.975; q.vy = Math.min(q.vy, 170); } q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.a += q.va * dt; q.b += q.vb * dt; q.l -= dt; if (q.y > -5) { q.y = -5; q.vy *= -0.4; q.vx *= 0.72; q.vz *= 0.7; q.va *= 0.5; q.vb *= 0.4; } } this.bits = this.bits.filter((q) => q.l > 0);
     if (this.ready) this.rider.userData.mixer.update(dt);
   }

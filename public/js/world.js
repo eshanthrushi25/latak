@@ -2,8 +2,11 @@
 export const PX = 40, L1 = -430, L2 = -610, START = 120, GOAL = 500, STAGE = 100;
 const GRAVITY = 1500, REACH = 430, MAX_SPEED = 1350, AHEAD = 1900, BODY = 56;
 export const JUGAAD_TIME = 6, CHAPPALS = 2, FREE_BOUNCES = 3, TIRED = 0.8;
-// Panic tapping makes your hands sweat. A ride shorter than FLICK earns nothing. Past SWEATY you get one warning, then your hands slip for longer each time.
-const FLICK = 0.33, SWEATY = 3, DRY = 0.7, SLIPS = [0, 2, 6];
+// Letting go at the wrong time makes your hands sweat, and very short rides more so. Time and good releases dry them.
+// You can always grab. Past SWEATY you get one warning, and after that sweaty hands score nothing until they dry to DAMP.
+const FLICK = 0.2, SWEATY = 4, DAMP = 1.5, DRY = 0.4;
+// Every fifth perfect release in a row blows up everything nearby.
+export const FIVE = 5;
 export const DEFAULT_TUNE = { gap: 1, tank: 0, metro: 0, high: 0, roofs: 1, grip: 2.4, cow: 0, checker: 1 };
 // Gear is a trade, never a plain upgrade, so scores in a shared city stay fair.
 export const PLAIN_GEAR = { reach: 1, grip: 1, power: 1, fill: 1, gravity: 1, points: 1, chappals: CHAPPALS };
@@ -57,7 +60,7 @@ export class World {
     this.rope = { a, len: Math.hypot(120, 215), t: 0 };
     this.joints = [[0, 0], ...JOINTS].map(([x, y]) => ({ x: this.p.x + x, y: this.p.y + y, px: this.p.x + x, py: this.p.y + y }));
     Object.assign(this, {
-      state: 'ready', hold: false, idle: 0, last: null, airTime: 0, time: 0, clock: 0, m: 0, arrived: false, passed: new Set(), cause: null, lastLet: null, missed: 0, sweat: 0, slip: 0, slips: 0,
+      state: 'ready', hold: false, idle: 0, last: null, airTime: 0, time: 0, clock: 0, m: 0, arrived: false, passed: new Set(), cause: null, lastLet: null, missed: 0, sweat: 0, warned: false, soaked: false,
       score: 0, mult: 1, bar: 0, need: 7, jug: 0, combo: 0, chappals: this.gear.chappals, path: [], chase: { on: false, x: -9999, stun: 0, v: 0 },
     });
     this.stats = {
@@ -116,7 +119,6 @@ export class World {
   // ---- the one finger ----
   // The vehicle a hold would grab right now. The screen draws a ring around it.
   target() {
-    if (this.slip > 0) return null;
     let best = null, bd = 1e9; const reach = REACH * this.gear.reach;
     for (const a of this.air) {
       const dx = a.x - this.p.x, d = Math.hypot(dx, a.y - this.p.y);
@@ -128,7 +130,7 @@ export class World {
   }
 
   press() {
-    this.hold = true; if (this.slip > 0 && this.state === 'play') this.on('slippery');
+    this.hold = true;
     if (this.state === 'ready') { this.state = 'play'; this.rope.t = 0; this.v.x += 300; this.on('start'); } else if (this.state === 'play' && !this.rope) { const a = this.target(); if (a) this.grab(a); }
   }
   letGo() { this.hold = false; if (this.state === 'play' && this.rope) this.release(); }
@@ -138,35 +140,38 @@ export class World {
   angle() { return Math.atan2(-this.v.y, this.v.x) * 57.3; }
   // The rope turns gold while this is true. Letting go now is a perfect release.
   get gold() { const a = this.angle(); return !!this.rope && this.rope.t > FLICK && this.state === 'play' && this.v.x > 150 && a > 26 && a < 54; }
+  // How wet the hands are, 0 to 1. The screen drips to match, so the warning is no surprise.
+  get wet() { return this.state !== 'play' ? 0 : this.soaked ? 1 : clamp((this.sweat - DAMP) / (SWEATY - DAMP), 0, 1); }
   // About to hit the road with a ride still in reach. The page slows time here.
   get danger() { return this.state === 'play' && !this.rope && this.v.y > 330 && this.p.y > -185 && this.jug <= 0 && !!this.target(); }
 
   grab(a) {
     const { p, v } = this; this.rope = { a, len: clamp(Math.hypot(p.x - a.x, p.y - a.y), 120, 350), t: 0 };
-    this.sweat++; a.sq = 1; this.airTime = 0; this.idle = 0; this.stats.swings++; this.stats.last = a.t; if (a.t in this.stats) this.stats[a.t]++;
+    a.sq = 1; this.airTime = 0; this.idle = 0; this.stats.swings++; this.stats.last = a.t; if (a.t in this.stats) this.stats[a.t]++;
     if (p.y > -165 && v.y > 280) { this.stats.clutch++; this.on('clutch', this.earn(60)); this.fill(1); }
     this.on('grab', a);
   }
 
   release(kicked) {
-    const { a, t } = this.rope, v = this.v, angle = this.angle(), gold = this.gold, flick = t <= FLICK; this.rope = null; this.sweat += 1.6 * Math.max(0, 1 - t / 0.6); this.last = a; this.airTime = 0; this.missed = 0; this.stats.held += t;
+    const { a, t } = this.rope, v = this.v, angle = this.angle(), gold = this.gold, flick = t <= FLICK; this.rope = null; this.last = a; this.airTime = 0; this.missed = 0; this.stats.held += t;
     if (!kicked && gold) {
       this.combo++; this.stats.perfect++; this.stats.streak = Math.max(this.stats.streak, this.combo); this.lastLet = 'perfect';
       const k = (1.1 + Math.min(0.14, this.combo * 0.02)) * this.gear.power * (this.jug > 0 ? 1.12 : 1); v.x *= k; v.y *= k;
-      this.sweat = Math.max(0, this.sweat - 1); this.shove(0.25); this.on('perfect', { n: this.combo, pts: this.earn(10 * Math.min(8, this.combo)) }); this.fill(1);
-    } else if (!kicked && !flick && v.x > 150 && angle > 14 && angle < 66) { this.lastLet = 'good'; v.x *= 1.04; v.y *= 1.04; this.on('good'); }
+      this.sweat = Math.max(0, this.sweat - 0.7); this.shove(0.25); this.on('perfect', { n: this.combo, pts: this.earn(10 * Math.min(8, this.combo)) }); this.fill(1); if (this.combo % FIVE === 0) this.blast(this.p.x, 430);
+    } else if (!kicked && !flick && v.x > 150 && angle > 14 && angle < 66) { this.lastLet = 'good'; v.x *= 1.04; v.y *= 1.04; this.sweat = Math.max(0, this.sweat - 0.3); this.on('good', angle < 40 ? 'early' : 'late'); }
     else {
       this.lastLet = kicked ? 'thrown' : angle >= 66 || (v.x <= 150 && this.p.x > a.x) ? 'late' : 'early';
-      if (!kicked) this.stats[this.lastLet]++; this.on('plain', this.combo); this.combo = 0;
+      if (!kicked) { this.stats[this.lastLet]++; this.sweat += 1 + 0.5 * Math.max(0, 1 - t / 0.5); } this.on('plain', this.combo); this.combo = 0;
     }
-    if (!kicked && this.sweat > SWEATY) { this.slip = SLIPS[Math.min(this.slips++, SLIPS.length - 1)]; this.sweat = SWEATY - 1; this.bar = 0; if (this.slip) this.lastLet = 'sweaty'; this.on('sweaty', this.slip); }
+    if (!kicked && !this.soaked && this.sweat > SWEATY) { this.soaked = this.warned; this.warned = true; if (!this.soaked) this.sweat = SWEATY - 1; this.on('sweaty', this.soaked); }
+    this.sweat = Math.min(this.sweat, SWEATY + 0.5);
     const sp = Math.hypot(v.x, v.y); if (sp > MAX_SPEED) { v.x *= MAX_SPEED / sp; v.y *= MAX_SPEED / sp; }
   }
 
   // ---- score and chaos ----
-  earn(points) { const n = Math.round(points * this.gear.points * this.mult * (this.jug > 0 ? 2 : 1)); this.score += n; return n; }
+  earn(points) { if (this.soaked) return 0; const n = Math.round(points * this.gear.points * this.mult * (this.jug > 0 ? 2 : 1)); this.score += n; return n; }
   fill(n) {
-    if (this.jug > 0 || this.state !== 'play') return; this.bar += n * this.gear.fill;
+    if (this.jug > 0 || this.soaked || this.state !== 'play') return; this.bar += n * this.gear.fill;
     if (this.bar >= this.need) { this.jug = JUGAAD_TIME; this.bar = 0; this.stats.jugaad++; this.on('jugaad'); }
   }
   shove(sec) { this.chase.stun = Math.min(1.6, this.chase.stun + sec); }
@@ -209,7 +214,7 @@ export class World {
   }
 
   fly(dt, playing) {
-    const { p, v, rope } = this; this.airTime += dt; if (playing) { this.sweat = Math.max(0, this.sweat - DRY * dt); this.slip = Math.max(0, this.slip - dt); } v.y += GRAVITY * this.gear.gravity * (this.jug > 0 ? 0.88 : 1) * dt; p.x += v.x * dt; p.y += v.y * dt;
+    const { p, v, rope } = this; this.airTime += dt; if (playing) { this.sweat = Math.max(0, this.sweat - DRY * dt); if (this.soaked && this.sweat < DAMP) { this.soaked = false; this.on('dry'); } } v.y += GRAVITY * this.gear.gravity * (this.jug > 0 ? 0.88 : 1) * dt; p.x += v.x * dt; p.y += v.y * dt;
     if (rope) {
       const a = rope.a, avx = playing ? a.vx : 0, before = rope.len; if (playing) { rope.t += dt; rope.len = Math.max(150, rope.len - 95 * dt); }
       const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
@@ -303,7 +308,7 @@ export class World {
   // Why the run ended, in words the player can use on the next one.
   why() {
     if (this.cause === 'checker') return 'The checker caught you. Smash things to slow him down.';
-    if (this.lastLet === 'sweaty') return 'Too much tapping. Your hands got sweaty and slipped.';
+    if (this.soaked) return 'Your hands were too sweaty to score. Let go on gold to dry them.';
     if (this.missed > 0.22) return 'A ride was right there. Hold sooner to grab it.';
     if (this.lastLet === 'early') return 'You let go too early. Wait for the gold rope.';
     if (this.lastLet === 'late') return 'You let go too late. Let go while the rope is gold.';
@@ -316,8 +321,8 @@ export class World {
 
 // A pretend player with human-like mistakes. Used for the city's locals and for balance tests.
 // err: how far off the release is, in degrees. lag: reaction time, which is sometimes much longer. fall: how soon they reach for the next ride.
-export function playBot(route, { err, lag, fall, seed = 1, tune, gear, limit = 150 }) {
-  const w = new World(), R = seeded(seed * 7919), noise = () => { let n = 0; for (let i = 0; i < 6; i++) n += R(); return (n - 3) / 0.707; };
+export function playBot(route, { err, lag, fall, seed = 1, tune, gear, limit = 150, on }) {
+  const w = new World(on), R = seeded(seed * 7919), noise = () => { let n = 0; for (let i = 0; i < 6; i++) n += R(); return (n - 3) / 0.707; };
   const slow = () => lag * (0.7 - 0.8 * Math.log(1 - R() * 0.98)), aimFor = () => 40 - lag * 110 + noise() * err; w.light = true; w.load(route, { tune, gear }); w.press(); let aim = aimFor(), wait = slow(), react = 0;
   for (let i = 0; i < 120 * limit && w.state !== 'dead'; i++) {
     w.step(1 / 120); let act = false;
