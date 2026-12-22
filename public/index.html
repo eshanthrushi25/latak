@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Latak: late, broke, hanging off an auto</title>
+<meta name="description" content="You are late and you cannot afford a cab. Hang off an auto, smash through the city, outrun the ticket checker. One finger. Host a party and race friends live.">
+<meta name="theme-color" content="#13694a">
+<meta property="og:title" content="Latak: late, broke, hanging off an auto">
+<meta property="og:description" content="Type your real commute, the AI builds it, and you wreck it with friends.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='2' y='12' width='28' height='13' rx='4' fill='%23ffbe0b' stroke='%231c1820' stroke-width='2'/><path d='M2 13Q5 4 11 4H22Q28 5 30 13Z' fill='%231c1820'/><circle cx='9' cy='26' r='4' fill='%231c1820'/><circle cx='23' cy='26' r='4' fill='%231c1820'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Bowlby+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" aria-label="Game"></canvas>
+
+<div id="hud" hidden>
+  <div class="left"><b id="place"></b><span id="left"></span><div class="own"><b id="cash"></b><div id="lives" role="img" aria-label="Chappals left"><svg viewBox="0 0 34 16" width="34" height="16" aria-hidden="true"><rect x="1" y="3" width="32" height="10" rx="5" fill="#2f7fe0"/><path d="M9 8h6m0-5 8 5-8 5" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg><svg viewBox="0 0 34 16" width="34" height="16" aria-hidden="true"><rect x="1" y="3" width="32" height="10" rx="5" fill="#2f7fe0"/><path d="M9 8h6m0-5 8 5-8 5" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div></div><ol id="race" hidden></ol></div>
+  <div class="mid"><div id="line"><b id="score">0</b><i id="mult">x1</i></div><div id="bar"><div id="fill"></div><span id="bartext"></span></div><div id="chase"></div></div>
+</div>
+<div id="hint" hidden><b id="hintmain"></b><span id="hintsub"></span></div>
+<div id="count" role="status"></div>
+<div id="brief" hidden></div>
+<div id="note" role="status"></div>
+
+<main id="home" hidden>
+  <div class="bar"><div class="rank"><b id="homerank"></b><div class="meter"><div id="homefill"></div></div></div><button id="homeshop" class="btn soft"><i class="coin">₹</i><b id="homecash"></b> Shop</button></div>
+  <svg class="logo" viewBox="-14 6 612 224" role="img" aria-label="Latak">
+      <defs><linearGradient id="paint" x1="0" y1="0" x2="0" y2="1"><stop offset=".52" stop-color="#ffd23f"/><stop offset=".52" stop-color="#ff9f1a"/></linearGradient></defs>
+      <g transform="translate(0 160)" font-family="Bowlby One, Arial Black, sans-serif" font-size="150" text-anchor="middle">
+        <g transform="translate(0 13)" fill="#1c1820" stroke="#1c1820" stroke-width="24" stroke-linejoin="round"><text x="62">L</text><text x="162" y="-3">A</text><text x="266" y="4">T</text><text x="368" y="-2">A</text></g>
+        <g transform="translate(0 9)" fill="#b9281f" stroke="#b9281f" stroke-width="13" stroke-linejoin="round"><text x="62">L</text><text x="162" y="-3">A</text><text x="266" y="4">T</text><text x="368" y="-2">A</text></g>
+        <g fill="#fff6e0" stroke="#fff6e0" stroke-width="11" stroke-linejoin="round"><text x="62">L</text><text x="162" y="-3">A</text><text x="266" y="4">T</text><text x="368" y="-2">A</text></g>
+        <g fill="url(#paint)"><text x="62">L</text><text x="162" y="-3">A</text><text x="266" y="4">T</text><text x="368" y="-2">A</text></g>
+      </g>
+      <g class="k" font-family="Bowlby One, Arial Black, sans-serif" font-size="150" text-anchor="middle">
+        <g transform="translate(0 13)" fill="#1c1820" stroke="#1c1820" stroke-width="24" stroke-linejoin="round"><text x="506" y="166">K</text></g>
+        <g transform="translate(0 9)" fill="#b9281f" stroke="#b9281f" stroke-width="13" stroke-linejoin="round"><text x="506" y="166">K</text></g>
+        <g fill="#fff6e0" stroke="#fff6e0" stroke-width="11" stroke-linejoin="round"><text x="506" y="166">K</text></g>
+        <g fill="url(#paint)"><text x="506" y="166">K</text></g>
+      </g>
+      <path d="M404 52C440 22 486 26 506 78" fill="none" stroke="#1c1820" stroke-width="18"/><path d="M404 52C440 22 486 26 506 78" fill="none" stroke="#d9362b" stroke-width="10"/><path d="M404 52C440 22 486 26 506 78" fill="none" stroke="#fff1d2" stroke-width="10" stroke-dasharray="10 10"/>
+    </svg>
+  <div class="dock">
+    <button id="play" class="btn go big"><b>Play</b><span id="playsub">Today's city, same for everyone</span></button>
+    <div class="pair"><button id="tohost" class="btn alt"><b>Host a party</b></button><button id="tojoin" class="btn alt"><b>Join a party</b></button></div>
+    <div class="pair"><button id="totrip" class="btn soft">Build my commute</button><button id="rival" class="btn soft">City vs You</button></div>
+    <p id="attend"></p>
+  </div>
+</main>
+
+<form id="trip" class="sheet" hidden aria-labelledby="triph">
+  <header><h2 id="triph">Build my commute</h2></header>
+  <p>Type a trip you really make. The AI turns it into a city with your stops, your traffic and jokes about your excuse.</p>
+  <label for="where">From where, to where, and why are you late?</label>
+  <input id="where" maxlength="120" autocomplete="off" placeholder="Uppal to college, alarm did not ring">
+  <div id="chips"></div>
+  <div class="acts"><button type="button" class="btn soft back">Back</button><button class="btn go">Build this city</button></div>
+</form>
+
+<form id="door" class="sheet" hidden aria-labelledby="doorh">
+  <header><h2 id="doorh"></h2></header>
+  <p id="doortext"></p>
+  <div id="codebox"><label for="code">Party code</label><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></div>
+  <div><label for="nick">Your name</label><input id="nick" maxlength="10" autocomplete="nickname" placeholder="Up to 10 letters"></div>
+  <p id="doorerr" class="err" role="alert" hidden></p>
+  <div class="acts"><button type="button" class="btn soft back">Back</button><button id="doorgo" class="btn go"></button></div>
+</form>
+
+<section id="party" class="sheet" hidden aria-labelledby="partyh">
+  <header><h2 id="partyh"></h2></header>
+  <div id="invite"><div><span>Party code</span><b id="pcode"></b></div><button id="plink" class="btn alt">Send invite</button></div>
+  <ol id="ranks"></ol>
+  <p id="pnote" role="status"></p>
+  <div id="pcity"><span>City</span><b id="pcityname"></b><button id="pchange" class="btn soft">Change</button></div>
+  <form id="pform" hidden><label for="pwhere">Type a commute and the AI builds it for everyone</label><div class="row"><input id="pwhere" maxlength="120" autocomplete="off" placeholder="Kukatpally to JNTU, overslept"><button class="btn alt">Build</button></div></form>
+  <div class="acts"><button id="pleave" class="btn soft">Leave</button><button id="pstart" class="btn go"></button></div>
+</section>
+
+<div id="load" class="sheet" hidden role="status"><p id="loadtext"></p><div class="lane" aria-hidden="true"><i></i></div></div>
+
+<section id="over" class="sheet" hidden aria-label="Result">
+  <article id="paper"><div class="mast">The Daily Latak</div><canvas id="snap" width="960" height="390" aria-hidden="true"></canvas><h2 id="headline"></h2><p id="roast"></p></article>
+  <div class="scoreline"><b id="res"></b><span id="resnote"></span></div>
+  <p id="why"></p>
+  <ul id="dares"></ul>
+  <p id="loot"></p>
+  <div class="rank"><b id="rankname"></b><span id="rankleft"></span><div class="meter"><div id="rankfill"></div></div></div>
+  <ol id="board"></ol>
+  <form id="tagform" class="row" hidden><input id="name" maxlength="10" autocomplete="nickname" placeholder="Your name" aria-label="Your name"><button class="btn alt">Join the board</button></form>
+  <div id="traps" hidden><p id="trapfor"></p><div id="trapkinds" class="row"></div></div>
+  <div class="foot"><button id="again" class="btn go big"><b>Go again</b></button>
+  <div class="row"><button id="back" class="btn soft">Home</button><button id="toshop" class="btn soft"></button><button id="share" class="btn alt">Send to a friend</button></div></div>
+</section>
+
+<section id="shop" class="sheet" hidden aria-labelledby="shoph">
+  <header><h2 id="shoph">Raju Fancy Store</h2><b id="purse"></b></header>
+  <h3>Clothes</h3><div id="fits"></div><h3>Gear, each with a catch</h3><div id="gears"></div>
+  <div class="foot"><button id="shopback" class="btn go">Done</button></div>
+</section>
+<button id="mute" class="btn soft"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9Z" fill="currentColor"/><path class="on" d="M17 9a4 4 0 0 1 0 6"/><path class="off" d="m17 9 5 6m0-6-5 6"/></svg></button>
+<button id="quit" class="btn soft" hidden>Leave</button>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
