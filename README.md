@@ -2,7 +2,7 @@
 
 You are late. You cannot afford a cab. Hang off an auto and wreck the city.
 
-**Play:** https://latak.vercel.app (one finger on a phone, or the space bar on a laptop)
+**Play:** https://latakgaya.live (one finger on a phone, or the space bar on a laptop)
 
 ## The real problem
 
