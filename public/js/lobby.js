@@ -26,6 +26,7 @@ export class Lobby {
 
   hear(event, p) {
     const { ctx, party } = this; if (!party && event !== 'people') return;
+    if (event === 'full') { if (this.phase !== 'lobby') return; party.leave(); this.party = null; this.note = `This party is full. ${MAX} is the limit, but you can still play this city.`; this.draw(); return; }
     if (event === 'lost') { this.note = 'Connection dropped. Reconnecting...'; this.draw(); }
     if (event === 'people') {
       const gone = this.crew?.filter((o) => !p.some((x) => x.id === o.id)) || [], came = this.crew ? p.filter((x) => !this.crew.some((o) => o.id === x.id)) : []; this.crew = p; this.note = '';
@@ -34,10 +35,12 @@ export class Lobby {
     }
     const fromHost = p?.id && p.id === party?.people?.[0]?.id;
     if (event === 'go' && fromHost && this.phase !== 'round' && this.phase !== 'count') { this.fetchCity(p.city).then((ok) => ok && this.begin(p.r)); }
-    if (event === 'mv') { const g = this.ghosts.find((x) => x.id === p.id); if (g && Array.isArray(p.p)) g.take(p.r, p.f | 0, p.p.slice(0, 60)); this.score(p); }
+    if (event === 'mv') { const g = this.ghosts.find((x) => x.id === p.id) || this.meet(p.id); if (g && Array.isArray(p.p)) g.take(p.r, p.f | 0, p.p.slice(0, 60)); this.score(p); }
     if (event === 'end') { this.score(p, true); if (this.phase === 'result') this.draw(); }
     if (event === 'paper' && fromHost) { this.paper = { head: String(p.head || '').slice(0, 70), lines: Object.fromEntries((Array.isArray(p.lines) ? p.lines : []).slice(0, MAX).map(([id, l]) => [String(id), String(l).slice(0, 110)])) }; if (this.phase === 'result') this.draw(); }
   }
+  // Someone whose connection dropped mid-round is back, so they go back in the picture.
+  meet(id) { const p = (this.phase === 'round' || this.phase === 'count') && this.people.find((x) => x.id === id && !x.me); if (!p) return null; const g = new LiveGhost(p); this.ghosts = [...this.ghosts, g]; this.ctx.world.ghosts = this.ghosts; return g; }
   score(p, last) { const old = this.scores.get(p.id) || { b: 0, m: 0, f: 0, h: '' }, n = (v) => Math.max(0, Math.min(5e6, Number(v) || 0)); this.scores.set(p.id, { b: Math.max(old.b, n(p.b), last ? 0 : n(p.s)), m: Math.max(old.m, n(p.m)), f: last ? n(p.k) : old.f, h: last ? String(p.h || '').slice(0, 90) : old.h }); }
 
   // ---- the city everyone plays ----

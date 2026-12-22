@@ -19,6 +19,8 @@ Latak turns that commute into a one-finger swinging game. Hold to grab a vehicle
 - **Commentates your party.** After a round it writes the front page and one line for every player, from what they really did.
 - **Speaks for your friends.** When a friend beats you they can leave a trap on your road, and the AI writes the line you read when you walk into it.
 
+**How it works.** Every call asks `gemini-3.5-flash-lite` for JSON in a fixed shape. If it is slow or fails, `gemini-3.1-flash-lite` starts too, then each again in turn, and the first good answer wins. The game never trusts the answer as it is: numbers are clamped to playable ranges, dares can only come from a list the game sends, real company names are swapped out, and jokes that do not fit a hoarding are replaced. The newspaper gets the measured facts of the run in plain words, such as metres, perfect releases and what you hit.
+
 If the AI is busy, the game retries on a second model. If that fails too, it builds a city from the words you typed and uses prepared jokes, so the game never stops.
 
 ## Play with friends

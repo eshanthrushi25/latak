@@ -6,7 +6,7 @@ const { World, playBot } = await import('../public/js/world.js');
 const { FALLBACK } = await import('../public/js/routes.js');
 const meta = await import('../public/js/meta.js');
 const { plainRoute } = await import('../lib/route.js');
-const { cleanName, cleanText, newCode, publicId } = await import('../lib/clean.js');
+const { cleanName, cleanText, fitText, newCode, publicId } = await import('../lib/clean.js');
 
 const run = (skill, seed) => playBot(FALLBACK, { ...skill, seed, limit: 150 });
 const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
@@ -23,3 +23,26 @@ test('five locals, each harder than the last', async () => { const l = await met
 test('a ghost survives the trip to the server', () => { const path = run(GOOD, 2).path, back = meta.openPath(meta.packPath(path)); assert.ok(Math.abs(back.at(-1)[0] - path.at(-1)[0]) < 60); });
 test('a typed trip becomes a city even without the AI', () => { const r = plainRoute('Uppal to Tank Bund, friend said five minutes'); assert.equal(r.stops.length, 5); assert.equal(r.stops[0].name, 'Uppal'); assert.equal(r.destination, 'Tank Bund'); assert.equal(r.excuse, 'Friend said five minutes'); });
 test('names and codes are safe to show', () => { assert.equal(cleanName('<b>Ravi</b>!!').includes('<'), false); assert.equal(cleanText('<script>', 20).includes('<'), false); assert.match(newCode(), /^[A-Z]{4}$/); assert.notEqual(publicId('abc'), 'abc'); });
+test('a long joke is never cut inside a word', () => { assert.equal(fitText('KIRAN TAILORS: STITCHING YOUR SHREDDED DIGNITY', 44), 'KIRAN TAILORS: STITCHING YOUR SHREDDED'); assert.equal(fitText('BHAI, MY ROOF!', 24), 'BHAI, MY ROOF!'); });
+test('the AI client survives a hang, a busy server and a used-up quota', async () => {
+  const { askJSON } = await import('../lib/gemini.js'), real = globalThis.fetch, good = { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"a":1}' }] } }] }) }, fail = (status) => ({ ok: false, status }), hang = (o) => new Promise((_, no) => o.signal.addEventListener('abort', () => no(new Error('stopped'))));
+  const play = async (steps) => { let i = 0; const seen = []; globalThis.fetch = async (u, o) => { seen.push(/3\.5/.test(u) ? 'A' : 'B'); const s = steps[Math.min(i++, steps.length - 1)]; return s === 'hang' ? hang(o) : s === 'ok' ? good : fail(s); }; try { return [await askJSON('x', {}, { headStart: 60, deadline: 2500 }), seen.join('')]; } catch (e) { return [e.message, seen.join('')]; } };
+  try { assert.deepEqual(await play(['hang', 'ok']), [{ a: 1 }, 'AB']); assert.deepEqual(await play(['hang', 'hang', 'ok']), [{ a: 1 }, 'ABA']); assert.deepEqual(await play([503, 503, 'ok']), [{ a: 1 }, 'ABA']); const [why, asked] = await play([429]); assert.match(why, /429/); assert.equal(asked, 'AB'); } finally { globalThis.fetch = real; }
+});
+test('a run ends soon after the player stops playing, and cannot be farmed', () => {
+  for (let i = 0; i < 60; i++) {
+    const w = new World(); w.light = true; w.load({ ...FALLBACK, seed: 500 + i * 41 }); w.press();
+    while (w.clock < 6 && w.state !== 'dead') { w.step(1 / 120); if (w.rope) { if (w.gold) w.letGo(); } else { w.hold = false; if (w.v.y > -100 && w.target()) w.press(); } }
+    if (w.state === 'dead') continue; w.letGo(); const from = w.clock, had = w.score; while (w.state !== 'dead' && w.clock - from < 60) w.step(1 / 120);
+    assert.ok(w.clock - from < 25, `city ${i} played itself for ${Math.round(w.clock - from)} s`); assert.ok(w.score - had < 15000, `city ${i} gave away ${w.score - had} points`);
+  }
+});
+test('a party keeps its order when phone clocks disagree, and says when it is full', async () => {
+  const real = globalThis.WebSocket, sent = []; globalThis.WebSocket = class { constructor() { this.readyState = 1; } send(m) { sent.push(JSON.parse(m)); } close() {} };
+  try {
+    const { Party } = await import('../public/js/party.js'), now = Date.now(), here = (n, t) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, { metas: [{ n: `P${i}`, t: t + i }] }]));
+    const join = (state) => { const heard = [], p = new Party({ url: 'https://x', key: 'k' }, 'ABCD', { id: 'me', n: 'Me' }, (e, v) => heard.push([e, v])); p.hear({ event: 'presence_state', payload: state }); return { p, heard }; };
+    const late = join(here(2, now + 300000)); assert.deepEqual(late.p.people.map((v) => v.id), ['p0', 'p1', 'me']); assert.equal(late.p.hosting, false); // the host's clock is five minutes ahead
+    assert.equal(join({}).p.hosting, true); assert.equal(join(here(7, now - 9000)).heard.at(-1)[0], 'people'); assert.deepEqual(join(here(8, now - 9000)).heard.map(([e]) => e), ['full']);
+  } finally { globalThis.WebSocket = real; }
+});

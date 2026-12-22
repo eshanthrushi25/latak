@@ -1,6 +1,7 @@
 import { World, DEFAULT_TUNE, GOAL, NAMES, THINGS, JUGAAD_TIME, pick } from './world.js';
 import { Painter } from './stage.js';
 import { FALLBACK, TRIPS } from './routes.js';
+import { plainRoute } from './plain.js';
 import * as snd from './audio.js';
 import * as meta from './meta.js';
 import { paperImage } from './paper.js';
@@ -34,7 +35,7 @@ function note(title, body = '', ms = 3200) { $('note').replaceChildren(el('b', {
 
 async function api(path, body, ms = 14000) {
   const res = await fetch(`/api/${path}`, { signal: AbortSignal.timeout(ms), ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
-  const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || 'No signal.'); return data;
+  const data = await res.json().catch(() => null); if (!res.ok || !data) throw new Error(data?.error || 'No signal.'); return data; // a Wi-Fi login page answers 200 with no data in it
 }
 
 // ---- who to beat ----
@@ -53,7 +54,7 @@ function start() {
   const party = mode === 'party'; meta.dealDares(); rival = party ? null : nextRival(); const b = best(), ghosts = party ? lobby.ghosts : [], traps = party || mode === 'rival' ? [] : [...(room.traps || []).filter((t) => t.id !== myId), ...grudges];
   world.load(room.route, { bodies: party ? [] : friends().filter((r) => r.m > 6).slice(0, 8), tune, gear: meta.gear(), traps, ghosts }); world.best = party ? 0 : b.m; world.sound = 0; if (!party) sendGhost(rival);
   paint.fit = party ? { ...meta.look(), shirt: lobby.mine.c } : meta.look(); paint.kind = party ? lobby.mine.kind : 'Mage'; paint.clear(world); freeze = slow = dip = 0; log = []; shot = null; result = null; hudOld = ''; document.activeElement?.blur(); show('game'); if (!party) $('note').classList.remove('on');
-  $('brief').replaceChildren(el('b', { textContent: rival ? `Beat ${rival.n}: ${big(rival.s)}` : b.s ? `Beat your best: ${big(b.s)}` : 'Smash things. Outrun the checker.' }), ...me.dares.map((d) => el('span', { textContent: meta.DARES[d.id].says(d.n) }, ...(d.ai && d.line ? [el('q', { textContent: d.line })] : [])))); $('hintmain').textContent = 'HOLD to grab'; $('hintsub').textContent = 'Let go when the rope turns gold'; hud();
+  $('brief').replaceChildren(el('b', { textContent: rival ? `Beat ${rival.n}: ${big(rival.s)}` : b.s ? `Beat your best: ${big(b.s)}` : 'Smash things. Outrun the checker.' }), ...me.dares.map((d) => el('span', { textContent: meta.DARES[d.id].says(d.n) }, ...(d.ai && d.line ? [el('q', { textContent: d.line })] : [])))); $('hintmain').textContent = 'HOLD to grab'; $('hintsub').textContent = 'Let go when the rope turns gold'; $('hint').style.setProperty('--brief', `${$('brief').offsetHeight}px`); hud();
 }
 
 let hudOld = '';
@@ -80,6 +81,7 @@ function onEvent(type, a) {
   if (type === 'ticket') { paint.pop(a.x, a.y - 60, '"TICKET?"', '#fff', 26); snd.tone(180, 0.3, 0.2, 'sawtooth'); jot(`held on too long and was thrown off ${NAMES[a.t]}`); }
   if (type === 'smash') smashed(a);
   if (type === 'blast') { paint.burst(a.x, -60, 34, ['#ffc814', '#ff7a1a', '#ff4f7b', '#fff'], 760); shake(20); freeze = 0.06; snd.tone(70, 0.5, 0.45, 'sawtooth'); snd.hiss(0.3, 0.4, 500); snd.buzz([20, 20, 40]); if (a.n > 2) { paint.pop(a.x, -240, `${a.n} AT ONCE!`, '#ffc814', 38); jot(`blew up ${a.n} things at once`); } }
+  if (type === 'tired') { say('GRAB A RIDE!', 28, '#ffc814', 100); snd.tone(420, 0.2, 0.14, 'triangle', 0.6); }
   if (type === 'roof') hit(a.r.x, a.r.h, pick(room.route.shouts), 23, 7);
   if (type === 'cow') { hit(a.r.x, a.r.h, 'HOLY COW', 34, 13); jot('bounced off a cow'); }
   if (type === 'body') { hit(a.x, 24, `THANKS, ${a.n.toUpperCase()}`, 26, 9); jot(`used ${a.n}'s body as a trampoline`); }
@@ -161,7 +163,7 @@ async function askCoach() {
   const now = performance.now(); if (world.clock < 4 || now - coachAt < 7000) return; coachAt = now;
   const w = world, s = w.stats, at = room, how = mode, r = result, facts = { score: w.score, metres: w.m, seconds: w.clock, swings: s.swings, perfectReleases: s.perfect, perfectStreak: s.streak, letGoTooEarly: s.early, letGoTooLate: s.late, averageHoldSeconds: s.swings ? s.held / s.swings : 0, thrownOffByConductor: s.tickets, roofBounces: s.roofs, cowLandings: s.cow, thingsSmashed: s.smash, coins: s.coins, jugaadModes: s.jugaad, lastSecondGrabs: s.clutch, biggestChain: s.chain };
   try {
-    const d = await api('coach', { run: facts, log: log.slice(-14), title: at.route.title, best: best().s, runs: tries, used, menu: meta.menu() }, 9000); meta.queueDares(d.dares);
+    const d = await api('coach', { run: facts, log: log.slice(-14), title: at.route.title, best: r.old.s, runs: tries, used, menu: meta.menu() }, 12500); meta.queueDares(d.dares);
     if (result === r) { r.head = d.headline || r.head; r.roast = d.roast || r.roast; if (screen === 'over') setPaper(r.head, r.roast, true); }
     if (how === 'rival' && mode === how && room === at && tries % 2 === 0) { change(d.tactic); note('THE CITY CHANGED THE TRAFFIC', d.announce, 4200); } else if (mode === 'rival' && result === r) note('THE CITY IS WATCHING', d.habit, 3600);
   } catch { if (how === 'rival' && mode === how && tries % 2 === 0) { change(pick(['wider_gaps', 'slow_tankers', 'fast_metro', 'fewer_roofs', 'fast_checker'])); note('THE CITY CHANGED THE TRAFFIC', 'It will not say what.'); } }
@@ -185,7 +187,7 @@ const WAITS = ['Asking an auto driver for directions...', 'The driver says it is
 let waitTimer; function loading(on) { clearInterval(waitTimer); if (!on) return; let i = 0; $('loadtext').textContent = WAITS[0]; waitTimer = setInterval(() => { $('loadtext').textContent = WAITS[++i % WAITS.length]; }, 1500); show('load'); }
 const getToday = () => (today ||= api('room?code=TODAY').catch(() => { today = null; return null; }));
 async function playToday(how = 'today') { snd.wake(); loading(true); const d = await Promise.race([getToday(), new Promise((r) => setTimeout(r, 9000))]); await enter(d || OFFLINE(), how); loading(false); if (!d) note('No signal', 'Playing the offline city.'); }
-async function build(trip) { snd.wake(); if (trip.trim().length < 4) { $('where').focus(); return note('Where are you going?', 'Type a start, an end and an excuse.'); } loading(true); try { const d = await api('route', { trip }, 18000); await enter({ ...d, runs: [] }, 'mine'); note(d.route.title, `${d.route.ai === false ? 'The AI is busy, so this one is hand-made. ' : ''}${d.code ? `Your code is ${d.code}. Friends can play this exact city.` : d.route.excuse}`, 4600); } catch (e) { show('trip'); note('Could not build it', e.message); } loading(false); }
+async function build(trip) { snd.wake(); if (trip.trim().length < 4) { $('where').focus(); return note('Where are you going?', 'Type a start, an end and an excuse.'); } loading(true); try { const d = await api('route', { trip }, 15000).catch(() => ({ code: null, route: plainRoute(trip) })); await enter({ ...d, runs: [] }, 'mine'); note(d.route.title, `${d.route.ai === false ? 'The AI is busy, so this one is hand-made. ' : ''}${d.code ? `Your code is ${d.code}. Friends can play this exact city.` : d.route.excuse}`, 4600); } catch (e) { show('trip'); note('Could not build it', e.message); } loading(false); }
 
 // ---- parties ----
 const lobby = new Lobby({
@@ -242,7 +244,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 // ---- your character watches the cursor, and minds being poked ----
 const GRUMBLES = ['I am late, not a toy', '10 rupees per poke', 'Poke the driver', 'Do I look free?', 'My stop is not here'], MOODS = [['Throw', 1350], ['Jump_Idle', 1050], ['Cheer', 1650]]; let pokes = 0;
 const plain = (e) => !e.target.closest?.('button, input, a, .sheet'), look = (e) => { if (!calm) paint.eye = { x: e.clientX, y: e.clientY, till: e.pointerType === 'touch' ? performance.now() + 2500 : Infinity }; if (e.pointerType !== 'touch') document.documentElement.style.cursor = plain(e) && paint.over(e.clientX, e.clientY) ? 'pointer' : ''; };
-addEventListener('pointermove', look); document.documentElement.addEventListener('pointerleave', () => { paint.eye = null; });
+addEventListener('pointermove', look); document.documentElement.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') paint.eye = null; }); // a lifted finger also "leaves", but the look should last
 addEventListener('pointerdown', (e) => { look(e); if (!plain(e) || !paint.over(e.clientX, e.clientY)) return; const [clip, ms] = MOODS[pokes % MOODS.length]; paint.poked = { clip: calm ? '' : clip, line: GRUMBLES[pokes++ % GRUMBLES.length], till: performance.now() + ms }; snd.tone(300 + (pokes % 3) * 90, 0.12, 0.14, 'square', 0.6); });
 
 // ---- the loop ----

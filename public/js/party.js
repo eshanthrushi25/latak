@@ -19,14 +19,17 @@ export class Party {
   hear({ event, payload: p }) {
     if (event === 'phx_reply' && p.status === 'ok' && !this.joined) { this.joined = true; this.tries = 0; this.tell(); }
     if (event === 'phx_reply' && p.status === 'error') this.on('lost');
-    if (event === 'presence_state') { this.state = new Map(Object.entries(p).map(([id, v]) => [id, v.metas.at(-1)])); this.sync(); }
+    if (event === 'presence_state') { this.state = new Map(Object.entries(p).map(([id, v]) => [id, v.metas.at(-1)])); this.queue(); this.sync(); }
     if (event === 'presence_diff') { for (const [id, v] of Object.entries(p.leaves)) { const now = this.state.get(id); if (now && v.metas.some((x) => x.phx_ref === now.phx_ref)) this.state.delete(id); } for (const [id, v] of Object.entries(p.joins)) this.state.set(id, v.metas.at(-1)); this.sync(); }
     if (event === 'broadcast' && p.payload && this.state.has(p.payload.id)) this.on(p.event, p.payload);
   }
+  // Phone clocks can be minutes apart. Whoever joins now goes behind the people already here, whatever their clock says.
+  queue() { if (this.queued) return; this.queued = true; const last = Math.max(0, ...[...this.state].map(([id, v]) => (id === this.me.id ? 0 : Number(v.t) || 0))); if (last >= this.me.t) this.tell({ t: last + 1 }); }
   // Everyone sorts by who came first, so every phone agrees on the order, the colours and the host.
   sync() {
     if (!this.state.has(this.me.id)) this.state.set(this.me.id, this.me);
     this.people = [...this.state].map(([id, v]) => ({ id, n: text(v.n, 10) || 'Someone', t: Number(v.t) || 0, fit: text(v.fit, 12), city: text(v.city, 12), busy: Number(v.busy) || 0 })).sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1)).slice(0, MAX).map((v, i) => ({ ...v, c: TINTS[i], kind: KINDS[i % KINDS.length], me: v.id === this.me.id }));
+    if (!this.hosting && !this.people.some((v) => v.me)) return this.on('full');
     this.on('people', this.people);
   }
   get host() { return this.people?.[0]; }

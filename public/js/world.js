@@ -1,7 +1,7 @@
 // Everything that moves, and every rule that scores. No drawing and no page code in here.
 export const PX = 40, L1 = -430, L2 = -610, START = 120, GOAL = 500, STAGE = 100;
 const GRAVITY = 1500, REACH = 430, MAX_SPEED = 1350, AHEAD = 1900, BODY = 56;
-export const JUGAAD_TIME = 6, CHAPPALS = 2;
+export const JUGAAD_TIME = 6, CHAPPALS = 2, FREE_BOUNCES = 3, TIRED = 0.8;
 export const DEFAULT_TUNE = { gap: 1, tank: 0, metro: 0, high: 0, roofs: 1, grip: 2.4, cow: 0, checker: 1 };
 // Gear is a trade, never a plain upgrade, so scores in a shared city stay fair.
 export const PLAIN_GEAR = { reach: 1, grip: 1, power: 1, fill: 1, gravity: 1, points: 1, chappals: CHAPPALS };
@@ -55,7 +55,7 @@ export class World {
     this.rope = { a, len: Math.hypot(120, 215), t: 0 };
     this.joints = [[0, 0], ...JOINTS].map(([x, y]) => ({ x: this.p.x + x, y: this.p.y + y, px: this.p.x + x, py: this.p.y + y }));
     Object.assign(this, {
-      state: 'ready', hold: false, last: null, airTime: 0, time: 0, clock: 0, m: 0, arrived: false, passed: new Set(), cause: null, lastLet: null, missed: 0,
+      state: 'ready', hold: false, idle: 0, last: null, airTime: 0, time: 0, clock: 0, m: 0, arrived: false, passed: new Set(), cause: null, lastLet: null, missed: 0,
       score: 0, mult: 1, bar: 0, need: 7, jug: 0, combo: 0, chappals: this.gear.chappals, path: [], chase: { on: false, x: -9999, stun: 0, v: 0 },
     });
     this.stats = {
@@ -140,7 +140,7 @@ export class World {
 
   grab(a) {
     const { p, v } = this; this.rope = { a, len: clamp(Math.hypot(p.x - a.x, p.y - a.y), 120, 350), t: 0 };
-    a.sq = 1; this.airTime = 0; this.stats.swings++; this.stats.last = a.t; if (a.t in this.stats) this.stats[a.t]++;
+    a.sq = 1; this.airTime = 0; this.idle = 0; this.stats.swings++; this.stats.last = a.t; if (a.t in this.stats) this.stats[a.t]++;
     if (p.y > -165 && v.y > 280) { this.stats.clutch++; this.on('clutch', this.earn(60)); this.fill(1); }
     this.on('grab', a);
   }
@@ -166,7 +166,8 @@ export class World {
     if (this.bar >= this.need) { this.jug = JUGAAD_TIME; this.bar = 0; this.stats.jugaad++; this.on('jugaad'); }
   }
   shove(sec) { this.chase.stun = Math.min(1.6, this.chase.stun + sec); }
-  bounce(up, forward) { const v = this.v; v.y = -up; v.x = Math.max(280, v.x * 0.94 + forward); }
+  // Bounces are a rescue, not a way to travel: after FREE_BOUNCES without grabbing a ride, each one is weaker.
+  bounce(up, forward) { const v = this.v, k = TIRED ** Math.max(0, ++this.idle - FREE_BOUNCES); if (this.idle === FREE_BOUNCES + 1) this.on('tired'); v.y = -up * k; v.x = Math.max(280 * k, (v.x * 0.94 + forward) * k); }
 
   smash(t, blasted) {
     t.hit = true; const k = THINGS[t.t]; this.stats.smash++; this.stats[t.t]++;
@@ -229,12 +230,13 @@ export class World {
     }
   }
 
+  get tired() { return this.idle > FREE_BOUNCES; }
   land() {
-    const { p, v } = this;
+    const { p, v } = this; if (this.idle > FREE_BOUNCES + 2) return; // too tired to stay up, so the road is next
     for (const r of this.road) if (r.y === 0 && p.y + BODY > -r.h && Math.abs(p.x - r.x) < r.w / 2 + 16) {
       const cow = r.t === 'cow'; p.y = -r.h - BODY - 1; r.sq = 1; this.stats.roofs++; if (cow) this.stats.cow++;
       if (r.trap && !r.trap.done) { this.trip(r.trap); v.x = 120; v.y = -1150; return; }
-      this.bounce(cow ? 1120 : Math.max(720, v.y * 0.8), 90); this.on(cow ? 'cow' : 'roof', { r, pts: this.earn(cow ? 60 : 15) }); this.fill(cow ? 2 : 0.5); return;
+      this.bounce(cow ? 1120 : Math.max(720, v.y * 0.8), 90); const pts = this.tired ? 0 : this.earn(cow ? 60 : 15); this.on(cow ? 'cow' : 'roof', { r, pts }); if (pts) this.fill(cow ? 2 : 0.5); return;
     }
     for (const b of this.bodies) if (p.y + BODY > -22 && Math.abs(p.x - b.x) < 58) { p.y = -80; this.bounce(690, 70); b.sq = 1; this.stats.roofs++; this.fill(1); this.on('body', b); return; }
   }
@@ -242,8 +244,8 @@ export class World {
   hitRoad(playing) {
     if (!playing) return this.die('road');
     this.p.y = -28;
-    if (this.jug > 0) { this.bounce(900, 170); this.blast(this.p.x, 270); return; }
-    if (this.chappals > 0) { this.shoes.push({ x: this.p.x }); this.bounce(820, 130); this.loseChappal('road'); return; }
+    if (this.jug > 0 && !this.tired) { this.bounce(900, 170); this.blast(this.p.x, 270); return; }
+    if (this.chappals > 0) { this.idle = 0; this.shoes.push({ x: this.p.x }); this.bounce(820, 130); this.loseChappal('road'); return; }
     this.die('road');
   }
 
