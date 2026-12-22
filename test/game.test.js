@@ -46,3 +46,12 @@ test('a party keeps its order when phone clocks disagree, and says when it is fu
     assert.equal(join({}).p.hosting, true); assert.equal(join(here(7, now - 9000)).heard.at(-1)[0], 'people'); assert.deepEqual(join(here(8, now - 9000)).heard.map(([e]) => e), ['full']);
   } finally { globalThis.WebSocket = real; }
 });
+// Blind tapping at a steady beat, without looking at the rope.
+const tapper = (rate, held, seed) => { const w = new World(), beat = 1 / rate; let t = ((seed % 17) / 17) * beat, down = true; w.light = true; w.load(FALLBACK); w.press(); for (let i = 0; i < 120 * 150 && w.state !== 'dead'; i++) { w.step(1 / 120); t += 1 / 120; const d = t % beat < beat * held; if (d !== down) { down = d; if (d) w.press(); else w.letGo(); } } return w; };
+test('tapping without looking never beats a new player', () => {
+  const seeds = Array.from({ length: 30 }, (_, i) => i), fair = middle(seeds.map((i) => run(NEW, i).score));
+  for (const rate of [1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12]) for (const held of [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]) { const s = middle(seeds.map((i) => tapper(rate, held, i).score)); assert.ok(s <= fair, `${rate} taps a second held ${held * 100}% scored ${s}, a new player ${fair}`); }
+});
+test('a nervous double tap only gets a warning', () => {
+  for (let i = 0; i < 40; i++) { const w = new World(); w.light = true; w.load({ ...FALLBACK, seed: 900 + i * 13 }); w.press(); for (let k = 0; k < 120; k++) { w.step(1 / 120); if (k === 60 || k === 78) w.letGo(); if (k === 70) w.press(); } assert.equal(w.slip, 0); assert.ok(w.slips < 2); }
+});
