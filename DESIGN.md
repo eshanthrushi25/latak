@@ -19,6 +19,7 @@ Dials: energy 3 of 3, rhythm 2 of 3, motion 2 of 3.
 | The icon is a commuter hanging off an auto, looking bored | Total chaos and a calm face is the whole joke. Hot pink comes from wedding cloth and truck paint, and makes the yellow roof jump out. The tiny tab version drops the auto and keeps the side-eye |
 | Scalloped edge under panel headers | Wedding tent cloth, and the edge of every decorated truck |
 | Buttons have a lip and press down | They are physical things in a physical world. No outlines, no glow |
+| Your character watches the cursor and grumbles when poked | The menu feels alive before you press anything. On a phone they glance at your tap, then look ahead. Off with reduced motion |
 | Your character stands in the street behind every menu | The shop shows clothes on you, the lobby shows who came, the results show who fell |
 
 ## Four loops

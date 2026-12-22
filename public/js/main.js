@@ -23,7 +23,7 @@ const show = (name) => { screen = name; for (const id of SCREENS) $(id).hidden =
 function scene() {
   if (screen === 'game' || screen === 'over') { paint.set = null; return; } const wide = innerWidth > innerHeight, low = { home: 0.47, shop: 0.2, party: lobby.phase === 'result' ? 0.17 : 0.24 }[screen] || 0.3, high = { home: 0.24, shop: 0.27, party: 0.3 }[screen] || 0.3;
   const people = screen === 'party' && lobby.on ? (lobby.phase === 'result' ? lobby.standings() : lobby.people) : [{ id: 'me', me: true, kind: 'Mage' }], done = screen === 'party' && lobby.phase === 'result', n = people.length;
-  paint.set = { x: wide ? 0.71 : 0.5, y: wide ? 0.56 : low, w: wide ? 0.5 : 0.96, h: wide ? 0.56 : high, people: people.map((p, i) => ({ id: p.id, name: screen === 'party' ? (p.me ? 'You' : p.n) : '', c: p.c, kind: p.kind || 'Mage', fit: p.me && screen !== 'party' ? meta.look() : { ...(meta.FITS[p.fit]?.look || {}), shirt: p.c }, act: done ? (i === 0 ? 'Cheer' : i === n - 1 && n > 1 ? 'Lie_Idle' : 'Idle') : 'Idle' })) };
+  paint.set = { x: wide ? 0.71 : 0.5, y: wide ? 0.56 : low, w: wide ? 0.5 : 0.96, h: wide ? 0.56 : high, people: people.map((p, i) => ({ id: p.id, me: !!p.me, name: screen === 'party' ? (p.me ? 'You' : p.n) : '', c: p.c, kind: p.kind || 'Mage', fit: p.me && screen !== 'party' ? meta.look() : { ...(meta.FITS[p.fit]?.look || {}), shirt: p.c }, act: done ? (i === 0 ? 'Cheer' : i === n - 1 && n > 1 ? 'Lie_Idle' : 'Idle') : 'Idle' })) };
 }
 const boardKey = () => `v2:${mode === 'rival' ? 'rival' : room.code || 'offline'}`;
 const best = () => { try { return JSON.parse(store[boardKey()] || 'null') || { s: 0, m: 0 }; } catch { return { s: 0, m: 0 }; } };
@@ -238,6 +238,12 @@ $('c').addEventListener('pointerdown', (e) => { e.preventDefault(); press(); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => world.letGo()); addEventListener('blur', () => world.letGo());
 addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (screen === 'trip' || screen === 'door') home(); else if (screen === 'shop') shutShop(); else if (screen === 'over') home(); return; } if (e.code !== 'Space' || e.repeat || /INPUT|BUTTON/.test(e.target.tagName)) return; e.preventDefault(); press(); }); addEventListener('keyup', (e) => { if (e.code === 'Space') world.letGo(); });
 addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---- your character watches the cursor, and minds being poked ----
+const GRUMBLES = ['I am late, not a toy', '10 rupees per poke', 'Poke the driver', 'Do I look free?', 'My stop is not here'], MOODS = [['Throw', 1350], ['Jump_Idle', 1050], ['Cheer', 1650]]; let pokes = 0;
+const plain = (e) => !e.target.closest?.('button, input, a, .sheet'), look = (e) => { if (!calm) paint.eye = { x: e.clientX, y: e.clientY, till: e.pointerType === 'touch' ? performance.now() + 2500 : Infinity }; if (e.pointerType !== 'touch') document.documentElement.style.cursor = plain(e) && paint.over(e.clientX, e.clientY) ? 'pointer' : ''; };
+addEventListener('pointermove', look); document.documentElement.addEventListener('pointerleave', () => { paint.eye = null; });
+addEventListener('pointerdown', (e) => { look(e); if (!plain(e) || !paint.over(e.clientX, e.clientY)) return; const [clip, ms] = MOODS[pokes % MOODS.length]; paint.poked = { clip: calm ? '' : clip, line: GRUMBLES[pokes++ % GRUMBLES.length], till: performance.now() + ms }; snd.tone(300 + (pokes % 3) * 90, 0.12, 0.14, 'square', 0.6); });
 
 // ---- the loop ----
 let last = performance.now(), acc = 0, idle = 0;
