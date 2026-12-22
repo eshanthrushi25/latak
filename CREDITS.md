@@ -14,4 +14,4 @@ The characters, buildings, cars and food were modelled by these artists, who giv
 
 Repainted for this game: the characters' clothes, hair and skin.
 
-Made for this game in code: the auto-rickshaw, bus, water tanker, truck, metro, helicopter, cow, wedding horse, pigeons, chai stall, fruit cart, pots, laundry, banners, kites, Charminar, office towers, flyovers, signs, the logo, the sounds and all the rules.
+Made for this game in code: the auto-rickshaw, bus, water tanker, truck, metro, helicopter, cow, wedding horse, pigeons, chai stall, fruit cart, pots, laundry, banners, kites, Charminar, office towers, flyovers, signs, the logo, the app icon (posed with Kay Lousberg's character), the sounds and all the rules.
